@@ -1,0 +1,187 @@
+# Smart Pantry MVP — Implementation Plan
+
+A Progressive Web App that helps users track pantry items and discover recipes from available ingredients.
+
+## Tech Stack
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS |
+| State | Zustand |
+| Backend | Python 3.11+, FastAPI, SQLAlchemy |
+| Database | SQLite (file-based, zero config for MVP) |
+| Recipe API | Mock data with Spoonacular-compatible architecture |
+| Infra | Docker Compose |
+
+---
+
+## Project Structure
+
+```
+SmartPantry/
+├── backend/
+│   ├── app/
+│   │   ├── main.py              # FastAPI app, CORS, routes
+│   │   ├── database.py          # SQLAlchemy engine + session
+│   │   ├── models.py            # ORM models
+│   │   ├── schemas.py           # Pydantic request/response schemas
+│   │   ├── routers/
+│   │   │   ├── pantry.py        # CRUD for pantry items
+│   │   │   └── recipes.py       # Recipe search endpoint
+│   │   └── services/
+│   │       └── recipe_service.py # Mock data + API abstraction
+│   ├── requirements.txt
+│   └── Dockerfile
+├── frontend/
+│   ├── src/
+│   │   ├── app/                 # Next.js App Router pages
+│   │   │   ├── layout.tsx
+│   │   │   ├── page.tsx         # Pantry list (home)
+│   │   │   ├── recipes/
+│   │   │   │   └── page.tsx     # Recipe dashboard
+│   │   │   └── recipes/[id]/
+│   │   │       └── page.tsx     # Recipe detail
+│   │   ├── components/          # Reusable UI components
+│   │   ├── store/
+│   │   │   └── pantryStore.ts   # Zustand store
+│   │   └── lib/
+│   │       └── api.ts           # API client
+│   ├── public/
+│   │   ├── manifest.json        # PWA manifest
+│   │   └── icons/               # App icons
+│   ├── next.config.js
+│   ├── Dockerfile
+│   └── tailwind.config.ts
+└── docker-compose.yml
+```
+
+---
+
+## Database Schema (SQLite)
+
+```sql
+CREATE TABLE pantry_items (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    quantity   TEXT,           -- optional, e.g. "500g", "2 шт"
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+Single table for MVP — simple and sufficient.
+
+---
+
+## API Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/pantry` | List all pantry items |
+| `POST` | `/api/pantry` | Add a pantry item |
+| `DELETE` | `/api/pantry/{id}` | Remove a pantry item |
+| `GET` | `/api/recipes/search` | Search recipes by pantry ingredients |
+| `GET` | `/api/recipes/{id}` | Get recipe details |
+
+---
+
+## Proposed Changes
+
+### Backend (`backend/`)
+
+#### [NEW] `backend/requirements.txt`
+FastAPI, uvicorn, sqlalchemy, pydantic.
+
+#### [NEW] `backend/app/database.py`
+SQLAlchemy engine pointing to `pantry.db`, session maker, `Base` declarative base.
+
+#### [NEW] `backend/app/models.py`
+`PantryItem` ORM model with `id`, `name`, `quantity`, `created_at`.
+
+#### [NEW] `backend/app/schemas.py`
+Pydantic schemas: `PantryItemCreate`, `PantryItemResponse`, `RecipeCard`, `RecipeDetail`.
+
+#### [NEW] `backend/app/routers/pantry.py`
+CRUD endpoints for pantry items.
+
+#### [NEW] `backend/app/routers/recipes.py`
+Recipe search endpoint — delegates to `recipe_service`.
+
+#### [NEW] `backend/app/services/recipe_service.py`
+Contains 8–10 hardcoded mock recipes. `search_by_ingredients(ingredients)` returns matches ranked by ingredient overlap. `get_recipe_detail(id)` returns full recipe with steps. Architecture ready for Spoonacular swap.
+
+#### [NEW] `backend/app/main.py`
+FastAPI app creation, CORS middleware, router includes, DB init on startup.
+
+#### [NEW] `backend/Dockerfile`
+
+---
+
+### Frontend (`frontend/`)
+
+#### [NEW] Next.js project initialized via `create-next-app`
+TypeScript, Tailwind CSS, App Router, src directory.
+
+#### [NEW] `frontend/src/lib/api.ts`
+Typed API client with `fetchPantryItems()`, `addPantryItem()`, `deletePantryItem()`, `searchRecipes()`, `getRecipeDetail()`.
+
+#### [NEW] `frontend/src/store/pantryStore.ts`
+Zustand store managing `items[]`, `loading`, `addItem()`, `removeItem()`, `fetchItems()`.
+
+#### [NEW] `frontend/src/app/page.tsx` — Pantry page (home)
+- List of pantry items with swipe-to-delete
+- "Add product" floating action button → bottom sheet / modal
+- "Find recipes" prominent CTA button
+- Premium dark theme with glassmorphism cards
+
+#### [NEW] `frontend/src/app/recipes/page.tsx` — Recipe dashboard
+- Grid of recipe cards (image, title, cook time)
+- Cards link to detail page
+- Empty state if no recipes found
+
+#### [NEW] `frontend/src/app/recipes/[id]/page.tsx` — Recipe detail
+- Hero image
+- Ingredient list with pantry-match highlighting (green = have, red = need to buy)
+- Step-by-step cooking instructions
+
+#### [NEW] `frontend/src/components/` — Shared UI components
+`PantryItemCard`, `RecipeCard`, `AddItemModal`, `SwipeableItem`, `BottomNav`, `LoadingSpinner`.
+
+#### [NEW] PWA files
+`public/manifest.json`, app icons, `next.config.js` with PWA headers.
+
+#### [NEW] `frontend/Dockerfile`
+
+---
+
+### Infrastructure
+
+#### [NEW] `docker-compose.yml`
+Three-service setup: `backend` (port 8000), `frontend` (port 3000), volume for SQLite persistence.
+
+---
+
+## Design Direction
+
+- **Dark theme** with deep navy/charcoal background
+- **Glassmorphism** cards with frosted-glass effect
+- **Vibrant accent** — emerald green (#10B981)
+- **Google Fonts** — Inter for UI text
+- **Micro-animations** — slide-in cards, button press feedback, shimmer loading
+- **Mobile-first** — 100% optimized for phone screens, large touch targets
+
+---
+
+## Verification Plan
+
+### Automated (Browser)
+1. Start Docker Compose → verify both services are healthy
+2. Open `http://localhost:3000` in browser
+3. **Pantry flow**: Add 3 items → verify they appear → delete one → verify removal
+4. **Recipe flow**: Click "Find recipes" → verify recipe cards appear → click card → verify detail page
+
+### Manual Verification
+1. Open app on mobile viewport (375×812) → verify touch-friendly UI
+2. Check "Add to Home Screen" prompt / manifest loads correctly in DevTools → Application tab
+3. Verify ingredient highlighting on recipe detail page (green = in pantry, orange = missing)
+
+> [!NOTE]
+> Since this is a greenfield project with all new files, there are no existing tests. Verification will be done via browser testing of the running application.

@@ -1,0 +1,8 @@
+# SmartPantry
+node_modules/
+.next/
+__pycache__/
+*.pyc
+*.db
+.env
+.env.local
